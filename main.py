@@ -121,6 +121,61 @@ class DataWorker(QThread):
         except Exception as e:
             self.error.emit(str(e))
 
+import numpy as np
+import matplotlib.cm as cm
+
+class PlotCanvas(FigureCanvasQTAgg):
+    def __init__(self):
+        self.fig = Figure(figsize=(11, 7))
+        super().__init__(self.fig)
+        self.ax = self.fig.add_subplot(111)
+
+    def plot(self, dt, year_start, year_end):
+        self.ax.clear()
+
+        years = list(range(year_start, year_end))
+        colors = cm.viridis(np.linspace(0, 1, len(years)))
+
+        for i, (y, color) in enumerate(zip(years, colors)):
+            cond = dt['Rok hydrologiczny'] == y
+            year_dt = dt[cond]
+
+            self.ax.plot(
+                year_dt['nr_dzien'],
+                year_dt['Przeplyw [m3/s]'],
+                color=color,
+                linewidth=1.8,
+                label=str(y)
+            )
+
+            mx = year_dt['Przeplyw [m3/s]'].max()
+            mi = year_dt['Przeplyw [m3/s]'].min()
+
+            mxidx = (
+                year_dt['Przeplyw [m3/s]'].idxmax()
+                - i * 365
+            )
+            miidx = (
+                year_dt['Przeplyw [m3/s]'].idxmin()
+                - i * 365
+            )
+
+            self.ax.scatter(mxidx, mx, color=color, s=50, zorder=3)
+            self.ax.scatter(miidx, mi, color=color, s=50, marker='x', zorder=3)
+
+        self.ax.set_title("Przepływy dobowe – lata hydrologiczne")
+        self.ax.set_xlabel("Numer dnia")
+        self.ax.set_ylabel("Q [m³/s]")
+
+        self.ax.legend(
+            title="Rok hydrologiczny",
+            ncol=2,
+            fontsize=9
+        )
+
+        self.fig.tight_layout()
+        self.draw()
+
 
 class MainWindow(QWidget):
     def __init__(self):
@@ -129,7 +184,6 @@ class MainWindow(QWidget):
 
         layout = QVBoxLayout(self)
 
-        # parametry
         p = QHBoxLayout()
         self.y_start = QSpinBox()
         self.y_start.setRange(1950, 2025)
@@ -183,3 +237,9 @@ class MainWindow(QWidget):
         QMessageBox.critical(self, "Błąd", msg)
         self.btn.setEnabled(True)
 
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    w = MainWindow()
+    w.resize(900, 600)
+    w.show()
+    sys.exit(app.exec())
