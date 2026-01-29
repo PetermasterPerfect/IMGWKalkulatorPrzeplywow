@@ -61,6 +61,7 @@ class DataWorker(QThread):
             total = (self.year_end - self.year_start) * 12
             step = 0
 
+
             for y in range(self.year_start, self.year_end):
                 for m in range(1, 13):
                     mm = f"{m:02d}"
@@ -119,4 +120,66 @@ class DataWorker(QThread):
 
         except Exception as e:
             self.error.emit(str(e))
+
+
+class MainWindow(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("IMGW – analiza hydrologiczna")
+
+        layout = QVBoxLayout(self)
+
+        # parametry
+        p = QHBoxLayout()
+        self.y_start = QSpinBox()
+        self.y_start.setRange(1950, 2025)
+        self.y_start.setValue(1990)
+
+        self.y_end = QSpinBox()
+        self.y_end.setRange(1951, 2026)
+        self.y_end.setValue(1995)
+
+        self.station = QSpinBox()
+        self.station.setRange(1, 999999999)
+        self.station.setValue(149200240)
+
+        p.addWidget(QLabel("Rok od"))
+        p.addWidget(self.y_start)
+        p.addWidget(QLabel("Rok do"))
+        p.addWidget(self.y_end)
+        p.addWidget(QLabel("Stacja"))
+        p.addWidget(self.station)
+
+        layout.addLayout(p)
+
+        self.btn = QPushButton("Pobierz i przetwórz")
+        self.btn.clicked.connect(self.run)
+        layout.addWidget(self.btn)
+
+        self.progress = QProgressBar()
+        layout.addWidget(self.progress)
+
+        self.canvas = PlotCanvas()
+        layout.addWidget(self.canvas)
+
+    def run(self):
+        self.btn.setEnabled(False)
+        self.worker = DataWorker(
+            self.y_start.value(),
+            self.y_end.value(),
+            self.station.value()
+        )
+        self.worker.progress.connect(self.progress.setValue)
+        self.worker.finished.connect(self.done)
+        self.worker.error.connect(self.fail)
+        self.worker.start()
+
+    def done(self, df):
+        self.canvas.plot(df, self.y_start.value(), self.y_end.value())
+        self.progress.setValue(100)
+        self.btn.setEnabled(True)
+
+    def fail(self, msg):
+        QMessageBox.critical(self, "Błąd", msg)
+        self.btn.setEnabled(True)
 
